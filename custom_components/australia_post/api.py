@@ -231,6 +231,8 @@ class AusPostApiClient:
         ]
 
         all_shipments: list[Shipment] = []
+        seen_ids: set[str] = set()
+        total: int | None = None
         offset = 0
         page_size = 50
 
@@ -240,10 +242,28 @@ class AusPostApiClient:
                 offset=offset,
                 number_of_shipments=page_size,
             )
-            all_shipments.extend(response.shipments)
-            if len(response.shipments) < page_size:
+            # A server may cap the page below the requested size. Prefer
+            # the reported total, falling back to short pages if omitted.
+            reported = response.pagination.total_number_of_records
+            if isinstance(reported, int) and reported > 0:
+                total = reported
+            if not response.shipments:
+                if total is not None and offset < total:
+                    raise ApiError("Incomplete active shipment response")
                 break
-            offset += page_size
+
+            for shipment in response.shipments:
+                if not shipment.shipment_id or shipment.shipment_id in seen_ids:
+                    # A repeated page must not loop forever or inflate counts.
+                    raise ApiError("Missing or repeated active shipment ID")
+                seen_ids.add(shipment.shipment_id)
+            all_shipments.extend(response.shipments)
+            offset += len(response.shipments)
+            if total is not None:
+                if offset >= total:
+                    break
+            elif len(response.shipments) < page_size:
+                break
 
         _LOGGER.debug("Fetched %d total active shipment(s)", len(all_shipments))
         return all_shipments

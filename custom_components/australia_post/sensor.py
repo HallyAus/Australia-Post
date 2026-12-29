@@ -37,7 +37,7 @@ def _count_active(data: AusPostData) -> int:
 
 def _count_delivered(data: AusPostData) -> int:
     """Count delivered shipments."""
-    return sum(1 for s in data.shipments if s.status == "Delivered")
+    return sum(1 for s in data.shipments if s.status in {"Delivered", "DELIVERED"})
 
 
 def _active_attributes(data: AusPostData) -> dict[str, Any]:
